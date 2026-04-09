@@ -12,5 +12,40 @@ cp /work/pbgg8900/instructor_data/Final_Exam_Data_PBGG8900/*.fq.gz .
 
 ```
 gunzip *.fq.gz
+
+#moved these into a fastq directory within FINAL_EXAM
 ```
+
+## Execute fastqc on all .fastq files to see where trimming is required
+
+```
+vim sweetgumfastqc.sh
+
+
+#!/bin/bash
+#SBATCH --job-name=fastqc
+#SBATCH --partition=batch
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=60G
+#SBATCH --time=12:00:00
+#SBATCH --output=sweetgumfastqc%j.out
+#SBATCH --error=weetgumfastqc%j.err
+#SBATCH --mail-type=END,FAIL
+#SBATCH --mail-user=tm32104@uga.edu
+
+
+ml FastQC/0.12.1-Java-11
+ml Java/17.0.6
+ml SRA-Toolkit/3.2.0-gompi-2024a
+interact
+fastqc –o sweetgumresults *.fastq
+```
+
+**Execute script**
+
+```
+sbatch sweetgumfastqc.sh
+```
+
 
