@@ -56,4 +56,31 @@ cp path_to_directory/html_files
 
 Checked HTML files; most need to be trimmed
 
+## Cut adapt on all .fastq files, doing 20 bp
+
+.sh file
+
+```
+#!/bin/bash
+#SBATCH --job-name=fastq_cutadapt
+#SBATCH --partition=batch
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=50G
+#SBATCH --time=12:00:00
+#SBATCH --output=fastq_cutadapt%j.out
+#SBATCH --error=fastq_cutadapt%j.err
+#SBATCH --mail-type=END,FAIL
+#SBATCH --mail-user=tm32104@uga.edu
+
+for f in *.fastq; do
+    sample="${f%.fastq}"
+    cutadapt \
+        -a AGATCGGAAGAGCACACGTCTGAACTCCAGTCA \
+        -q 20,20 \
+        -m 20 \
+        -o ${sample}_trimmed.fastq \
+        $f
+done
+```
 
