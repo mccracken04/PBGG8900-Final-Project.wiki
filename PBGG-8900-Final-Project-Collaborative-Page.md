@@ -48,4 +48,12 @@ fastqc –o sweetgumresults *.fastq
 sbatch sweetgumfastqc.sh
 ```
 
+**Moved .html fastqc files into own directory**
+
+```
+cp path_to_directory/html_files
+```
+
+Checked HTML files; most need to be trimmed
+
 
