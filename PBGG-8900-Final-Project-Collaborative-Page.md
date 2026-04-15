@@ -84,3 +84,10 @@ for f in *.fastq; do
 done
 ```
 
+**Conducted fastqc again on trimmed files to make sure they are good for next step.**
+
+## Index Reference Genome
+
+```
+
+```
