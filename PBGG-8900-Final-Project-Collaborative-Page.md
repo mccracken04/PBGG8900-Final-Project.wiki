@@ -84,10 +84,26 @@ for f in *.fastq; do
 done
 ```
 
-**Conducted fastqc again on trimmed files to make sure they are good for next step.**
+**Conducted fastqc again on trimmed files to make sure they are good for the next step.**
+
+**Will be doing a 30 bp trim.**
 
 ## Index Reference Genome
 
 ```
+#!/bin/bash
+#SBATCH --job-name=index
+#SBATCH --partition=batch
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=50G
+#SBATCH --time=12:00:00
+#SBATCH --output=index%j.out
+#SBATCH --error=index%j.err
+#SBATCH --mail-type=END,FAIL
+#SBATCH --mail-user=tm31024@uga.edu
 
+ml BWA/0.7.18-GCCcore-13.3.0
+
+bwa index Lst.genome.fasta
 ```
