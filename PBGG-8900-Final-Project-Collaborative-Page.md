@@ -88,6 +88,136 @@ done
 
 **Will be doing a 30 bp trim.**
 
+## Trimming Using `fastp` followed by `fastqc`
+```
+#!/bin/bash
+#SBATCH --job-name=Fastp_FastQC_PE
+#SBATCH --partition=batch
+#SBATCH --mail-type=ALL
+#SBATCH --mail-user=sp66927@uga.edu
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=64gb
+#SBATCH --time=08:00:00
+#SBATCH --output=fastp_fastqc_PE.%j.out
+#SBATCH --error=fastp_fastqc_PE.%j.err
+
+# ─────────────────────────────────────────────
+# Load required modules
+# ─────────────────────────────────────────────
+module load fastp/0.23.4-GCC-13.2.0
+module load FastQC/0.12.1-Java-11
+
+# ─────────────────────────────────────────────
+# Define all paths
+# ─────────────────────────────────────────────
+INPUTDIR=/scratch/sp66927/final_exam_2026/1_Fasta
+TRIMDIR=/scratch/sp66927/final_exam_2026/1_Fastap_Trim_Raw
+FASTQCDIR=/scratch/sp66927/final_exam_2026/2_Fastqc_Trim
+
+# ─────────────────────────────────────────────
+# Create output directories
+# ─────────────────────────────────────────────
+mkdir -p ${TRIMDIR}
+mkdir -p ${FASTQCDIR}
+
+echo "=========================================="
+echo "  Starting fastp trimming + FastQC pipeline"
+echo "  Mode: PAIRED-END"
+echo "  Date: $(date)"
+echo "  Input dir:      ${INPUTDIR}"
+echo "  Trim output:    ${TRIMDIR}"
+echo "  FastQC output:  ${FASTQCDIR}"
+echo "=========================================="
+
+# ─────────────────────────────────────────────
+# LOOP 1: Trim reads with fastp (paired-end)
+# ─────────────────────────────────────────────
+echo ""
+echo ">>> STEP 1: Running fastp trimming (paired-end)..."
+echo ""
+for R1 in ${INPUTDIR}/*_R1.fq.gz; do
+
+    # Derive R2 filename from R1
+    R2="${R1/_R1.fq.gz/_R2.fq.gz}"
+
+    # Get sample name by removing _R1.fq.gz
+    sample=$(basename "$R1" _R1.fq.gz)
+
+    # Check if R2 exists before running
+    if [[ ! -f "$R2" ]]; then
+        echo "  WARNING: R2 file not found for $sample, skipping..."
+        continue
+    fi
+
+    echo "  Trimming: $sample"
+    echo "    R1: $R1"
+    echo "    R2: $R2"
+
+    fastp \
+        -i  "$R1" \
+        -I  "$R2" \
+        -o  ${TRIMDIR}/${sample}_R1_trimmed.fq.gz \
+        -O  ${TRIMDIR}/${sample}_R2_trimmed.fq.gz \
+        -j  ${TRIMDIR}/${sample}_fastp.json \
+        -h  ${TRIMDIR}/${sample}_fastp.html \
+        --adapter_sequence     AGATCGGAAGAGCACACGTCTGAACTCCAGTCA \
+        --adapter_sequence_r2  AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGT \
+        --trim_front1 5 \
+        --trim_front2 5 \
+        --low_complexity_filter \
+        --correction \
+        --qualified_quality_phred 20 \
+        --length_required 30 \
+        --thread 8
+
+    echo "  Done trimming: $sample"
+    echo ""
+done
+
+echo "=========================================="
+echo "  All fastp trimming complete!"
+echo "  Date: $(date)"
+echo "=========================================="
+
+# ─────────────────────────────────────────────
+# LOOP 2: Run FastQC on trimmed R1 and R2 reads
+# ─────────────────────────────────────────────
+echo ""
+echo ">>> STEP 2: Running FastQC on trimmed reads (paired-end)..."
+echo ""
+
+for R1_trimmed in ${TRIMDIR}/*_R1_trimmed.fq.gz; do
+
+    R2_trimmed="${R1_trimmed/_R1_trimmed.fq.gz/_R2_trimmed.fq.gz}"
+    sample=$(basename "$R1_trimmed" _R1_trimmed.fq.gz)
+
+    # Check if R2 trimmed exists before running
+    if [[ ! -f "$R2_trimmed" ]]; then
+        echo "  WARNING: Trimmed R2 not found for $sample, skipping..."
+        continue
+    fi
+
+    echo "  Running FastQC: $sample (R1 + R2)"
+
+    fastqc \
+        "$R1_trimmed" \
+        "$R2_trimmed" \
+        --outdir ${FASTQCDIR} \
+        --threads 8
+
+    echo "  Done FastQC: $sample"
+    echo ""
+done
+
+echo "=========================================="
+echo "  All FastQC complete!"
+echo "  Date: $(date)"
+echo "  Pipeline finished successfully!"
+echo "=========================================="
+```
+### I ran the code above to trim, and the trimmed data looks good. I can share them on OneDrive. I also tried using `cutadapt` with a value of 30, but I could not find any changes.
+
 ## Index Reference Genome
 
 ```
