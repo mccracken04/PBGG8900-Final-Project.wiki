@@ -88,19 +88,19 @@ done
 
 **Will be doing a 30 bp trim.**
 
-## Trimming Using `fastp` followed by `fastqc`
+## Trimming Using `fastp` followed by `fastqc` on `trim_fastqc.sh` `/scratch/sp66927/final_exam_2026`
 ```
 #!/bin/bash
-#SBATCH --job-name=Fastp_FastQC_PE
+#SBATCH --job-name=Fastp_FastQC
 #SBATCH --partition=batch
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user=sp66927@uga.edu
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=8
+#SBATCH --cpus-per-task=4
 #SBATCH --mem=64gb
 #SBATCH --time=08:00:00
-#SBATCH --output=fastp_fastqc_PE.%j.out
-#SBATCH --error=fastp_fastqc_PE.%j.err
+#SBATCH --output=fastp_fastqc.%j.out
+#SBATCH --error=fastp_fastqc.%j.err
 
 # ─────────────────────────────────────────────
 # Load required modules
@@ -123,53 +123,34 @@ mkdir -p ${FASTQCDIR}
 
 echo "=========================================="
 echo "  Starting fastp trimming + FastQC pipeline"
-echo "  Mode: PAIRED-END"
 echo "  Date: $(date)"
-echo "  Input dir:      ${INPUTDIR}"
-echo "  Trim output:    ${TRIMDIR}"
-echo "  FastQC output:  ${FASTQCDIR}"
+echo "  Input dir: ${INPUTDIR}"
+echo "  Trim output: ${TRIMDIR}"
+echo "  FastQC output: ${FASTQCDIR}"
 echo "=========================================="
-
 # ─────────────────────────────────────────────
-# LOOP 1: Trim reads with fastp (paired-end)
+# LOOP 1: Trim reads with fastp (single-end)
 # ─────────────────────────────────────────────
 echo ""
-echo ">>> STEP 1: Running fastp trimming (paired-end)..."
+echo ">>> STEP 1: Running fastp trimming..."
 echo ""
-for R1 in ${INPUTDIR}/*_R1.fq.gz; do
 
-    # Derive R2 filename from R1
-    R2="${R1/_R1.fq.gz/_R2.fq.gz}"
-
-    # Get sample name by removing _R1.fq.gz
-    sample=$(basename "$R1" _R1.fq.gz)
-
-    # Check if R2 exists before running
-    if [[ ! -f "$R2" ]]; then
-        echo "  WARNING: R2 file not found for $sample, skipping..."
-        continue
-    fi
+for fastq in ${INPUTDIR}/*.fq.gz; do
+    sample=$(basename "$fastq" .fq.gz)
 
     echo "  Trimming: $sample"
-    echo "    R1: $R1"
-    echo "    R2: $R2"
 
     fastp \
-        -i  "$R1" \
-        -I  "$R2" \
-        -o  ${TRIMDIR}/${sample}_R1_trimmed.fq.gz \
-        -O  ${TRIMDIR}/${sample}_R2_trimmed.fq.gz \
-        -j  ${TRIMDIR}/${sample}_fastp.json \
-        -h  ${TRIMDIR}/${sample}_fastp.html \
-        --adapter_sequence     AGATCGGAAGAGCACACGTCTGAACTCCAGTCA \
-        --adapter_sequence_r2  AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGT \
+        -i "$fastq" \
+        -o ${TRIMDIR}/${sample}_trimmed.fq.gz \
+        -j ${TRIMDIR}/${sample}_fastp.json \
+        -h ${TRIMDIR}/${sample}_fastp.html \
+        --adapter_sequence AGATCGGAAGAGCACACGTCTGAACTCCAGTCA \
         --trim_front1 5 \
-        --trim_front2 5 \
         --low_complexity_filter \
-        --correction \
         --qualified_quality_phred 20 \
         --length_required 30 \
-        --thread 8
+        --thread 4
 
     echo "  Done trimming: $sample"
     echo ""
@@ -181,30 +162,21 @@ echo "  Date: $(date)"
 echo "=========================================="
 
 # ─────────────────────────────────────────────
-# LOOP 2: Run FastQC on trimmed R1 and R2 reads
+# LOOP 2: Run FastQC on trimmed reads
 # ─────────────────────────────────────────────
 echo ""
-echo ">>> STEP 2: Running FastQC on trimmed reads (paired-end)..."
+echo ">>> STEP 2: Running FastQC on trimmed reads..."
 echo ""
 
-for R1_trimmed in ${TRIMDIR}/*_R1_trimmed.fq.gz; do
+for trimmed in ${TRIMDIR}/*_trimmed.fq.gz; do
+    sample=$(basename "$trimmed" _trimmed.fq.gz)
 
-    R2_trimmed="${R1_trimmed/_R1_trimmed.fq.gz/_R2_trimmed.fq.gz}"
-    sample=$(basename "$R1_trimmed" _R1_trimmed.fq.gz)
-
-    # Check if R2 trimmed exists before running
-    if [[ ! -f "$R2_trimmed" ]]; then
-        echo "  WARNING: Trimmed R2 not found for $sample, skipping..."
-        continue
-    fi
-
-    echo "  Running FastQC: $sample (R1 + R2)"
+    echo "  Running FastQC: $sample"
 
     fastqc \
-        "$R1_trimmed" \
-        "$R2_trimmed" \
+        "$trimmed" \
         --outdir ${FASTQCDIR} \
-        --threads 8
+        --threads 4
 
     echo "  Done FastQC: $sample"
     echo ""
@@ -215,6 +187,8 @@ echo "  All FastQC complete!"
 echo "  Date: $(date)"
 echo "  Pipeline finished successfully!"
 echo "=========================================="
+
+
 ```
 ### I ran the code above to trim, and the trimmed data looks good. I can share them on OneDrive. I also tried using `cutadapt` with a value of 30, but I could not find any changes.
 
