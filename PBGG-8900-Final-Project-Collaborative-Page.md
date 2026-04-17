@@ -218,6 +218,11 @@ echo "=========================================="
 ```
 ### I ran the code above to trim, and the trimmed data looks good. I can share them on OneDrive. I also tried using `cutadapt` with a value of 30, but I could not find any changes.
 
+## I have kept the trimmed `fastq` files in the following folder
+```
+/scratch/sp66927/final_exam_2026/1_Fastap_Trim_Raw/FASTQ_TRIM
+```
+
 ## Index Reference Genome
 
 ```
