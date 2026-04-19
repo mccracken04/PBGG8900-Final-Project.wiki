@@ -88,7 +88,7 @@ done
 
 **Will be doing a 30 bp trim.**
 
-## Trimming Using `fastp` followed by `fastqc` on `trim_fastqc.sh` `/scratch/sp66927/final_exam_2026`
+## Step 2 and Step 3: Trimming Using `fastp` followed by `fastqc` on `trim_fastqc.sh` `/scratch/sp66927/final_exam_2026`
 ```
 #!/bin/bash
 #SBATCH --job-name=Fastp_FastQC
@@ -215,4 +215,54 @@ echo "=========================================="
 ml BWA/0.7.18-GCCcore-13.3.0
 
 bwa index Lst.genome.fasta
+```
+## Step 6: Read alignment / mapping
+
+```
+#!/bin/bash
+#SBATCH --job-name=bwa_single
+#SBATCH --partition=batch
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=32gb
+#SBATCH --time=24:00:00
+#SBATCH --output=bwa_single.%j.out
+#SBATCH --error=bwa_single.%j.err
+#SBATCH --mail-type=ALL
+#SBATCH --mail-user=sp66927@uga.edu
+
+# Load modules
+ml BWA/0.7.18-GCCcore-13.3.0
+ml SAMtools/1.19.2-GCC-13.2.0
+
+# Paths
+REF="/scratch/sp66927/final_exam_2026/Lst.genome.fasta"
+INPUTDIR="/scratch/sp66927/final_exam_2026/1_Fastap_Trim_Raw/FASTQ_TRIM"
+OUTDIR="/scratch/sp66927/final_exam_2026/6_Mapping"
+
+# Create output directory
+mkdir -p "$OUTDIR"
+
+# Index reference genome (only runs if not already done)
+if [ ! -f "${REF}.bwt" ]; then
+    echo "Indexing reference genome..."
+    bwa index "$REF"
+fi
+
+echo "Starting alignment at $(date)"
+
+# Loop through all single-end .fq.gz files
+for READ in "$INPUTDIR"/*.fq.gz; do
+    [ -e "$READ" ] || continue
+
+    SAMPLE=$(basename "$READ" .fq.gz)
+
+    echo "Processing sample: $SAMPLE"
+
+    bwa mem -t 8 "$REF" "$READ" | samtools sort -@ 8 -o "$OUTDIR/${SAMPLE}_sorted.bam"
+
+    samtools index "$OUTDIR/${SAMPLE}_sorted.bam"
+done
+
+echo "Alignment completed at $(date)"
 ```
