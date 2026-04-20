@@ -266,3 +266,12 @@ done
 
 echo "Alignment completed at $(date)"
 ```
+## Aligned and sorted `sorted.bam` and `sorted.bam.bai` 76 files are in the following folder
+```
+/scratch/sp66927/final_exam_2026/6_Mapping
+```
+## Count the number of bam and bam.bai
+```
+ls /scratch/sp66927/final_exam_2026/6_Mapping/*_sorted.bam | wc -l 
+ls /scratch/sp66927/final_exam_2026/6_Mapping/*_sorted.bam.bai | wc -l
+```
