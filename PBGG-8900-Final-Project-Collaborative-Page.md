@@ -314,3 +314,26 @@ done
 echo "All flagstat analyses completed."
 echo "Timestamp: $(date)"
 ```
+### The output files, such as `UFGain5_trimmed_sorted.stats`, are located in the following folder. We can examine them to determine the mapped percentage.
+```
+/scratch/sp66927/final_exam_2026/6_Mapping
+```
+## Output sample of one file `UFGain5_trimmed_sorted.stats`
+```
+2299554 + 0 in total (QC-passed reads + QC-failed reads)
+2271286 + 0 primary
+0 + 0 secondary
+28268 + 0 supplementary
+0 + 0 duplicates
+0 + 0 primary duplicates
+2113838 + 0 mapped (91.92% : N/A)
+2085570 + 0 primary mapped (91.82% : N/A)
+0 + 0 paired in sequencing
+0 + 0 read1
+0 + 0 read2
+0 + 0 properly paired (N/A : N/A)
+0 + 0 with itself and mate mapped
+0 + 0 singletons (N/A : N/A)
+0 + 0 with mate mapped to a different chr
+0 + 0 with mate mapped to a different chr (mapQ>=5)
+```
