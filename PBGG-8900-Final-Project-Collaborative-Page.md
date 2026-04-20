@@ -275,3 +275,4 @@ echo "Alignment completed at $(date)"
 ls /scratch/sp66927/final_exam_2026/6_Mapping/*_sorted.bam | wc -l 
 ls /scratch/sp66927/final_exam_2026/6_Mapping/*_sorted.bam.bai | wc -l
 ```
+## Step 7 and Step 8: Make a new folder for GATK, copy the .bam file into it, and look at the percentage of mapped reads.
