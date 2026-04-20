@@ -318,7 +318,7 @@ echo "Timestamp: $(date)"
 ```
 /scratch/sp66927/final_exam_2026/6_Mapping
 ```
-## Output sample of one file `UFGain5_trimmed_sorted.stats`
+## Output sample of one file `UFGain5_trimmed_sorted.stats` with `91.82 %` mapped
 ```
 2299554 + 0 in total (QC-passed reads + QC-failed reads)
 2271286 + 0 primary
@@ -328,6 +328,25 @@ echo "Timestamp: $(date)"
 0 + 0 primary duplicates
 2113838 + 0 mapped (91.92% : N/A)
 2085570 + 0 primary mapped (91.82% : N/A)
+0 + 0 paired in sequencing
+0 + 0 read1
+0 + 0 read2
+0 + 0 properly paired (N/A : N/A)
+0 + 0 with itself and mate mapped
+0 + 0 singletons (N/A : N/A)
+0 + 0 with mate mapped to a different chr
+0 + 0 with mate mapped to a different chr (mapQ>=5)
+```
+## While another with 98.57% mapped in ` Va3_trimmed_sorted.stats`
+```
+1795655 + 0 in total (QC-passed reads + QC-failed reads)
+1785518 + 0 primary
+0 + 0 secondary
+10137 + 0 supplementary
+0 + 0 duplicates
+0 + 0 primary duplicates
+1770033 + 0 mapped (98.57% : N/A)
+1759896 + 0 primary mapped (98.57% : N/A)
 0 + 0 paired in sequencing
 0 + 0 read1
 0 + 0 read2
