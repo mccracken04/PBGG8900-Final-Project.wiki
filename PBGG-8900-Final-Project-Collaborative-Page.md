@@ -356,3 +356,4 @@ echo "Timestamp: $(date)"
 0 + 0 with mate mapped to a different chr
 0 + 0 with mate mapped to a different chr (mapQ>=5)
 ```
+## Step 9: Adding Read Groups
