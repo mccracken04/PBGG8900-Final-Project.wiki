@@ -276,3 +276,41 @@ ls /scratch/sp66927/final_exam_2026/6_Mapping/*_sorted.bam | wc -l
 ls /scratch/sp66927/final_exam_2026/6_Mapping/*_sorted.bam.bai | wc -l
 ```
 ## Step 7 and Step 8: Make a new folder for GATK, copy the .bam file into it, and look at the percentage of mapped reads.
+```
+#!/bin/bash
+#SBATCH --job-name=flagstat
+#SBATCH --partition=batch
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=16gb
+#SBATCH --time=02:00:00
+#SBATCH --output=flagstat.%j.out
+#SBATCH --error=flagstat.%j.err
+#SBATCH --mail-user=sp66927@uga.edu
+
+# Load samtools module
+ml SAMtools/1.21-GCC-13.3.0
+
+# Define directory containing BAM files
+BAMDIR=/scratch/sp66927/final_exam_2026/6_Mapping
+
+# Move to directory
+cd $BAMDIR
+
+echo "Starting flagstat analysis..."
+echo "Timestamp: $(date)"
+
+# Loop through all sorted BAM files
+for bam in *_sorted.bam; do
+    echo "Processing $bam"
+
+    # Create output filename
+    out="${bam%.bam}.stats"
+
+    # Run samtools flagstat
+    samtools flagstat "$bam" > "$out"
+done
+
+echo "All flagstat analyses completed."
+echo "Timestamp: $(date)"
+```
