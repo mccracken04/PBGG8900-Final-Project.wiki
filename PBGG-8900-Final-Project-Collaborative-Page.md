@@ -1202,3 +1202,9 @@ echo "===== FINAL SNP FILTERING FINISHED: $(date) ====="
 echo "Strict output: $STRICT_OUT"
 echo "Relaxed output: $RELAXED_OUT"
 ```
+
+## PCA Plot
+
+<img width="1098" height="894" alt="image" src="https://github.com/user-attachments/assets/e96f888a-4792-4d6c-890b-19b54f80c025" />
+<img width="1098" height="894" alt="image" src="https://github.com/user-attachments/assets/e96f888a-4792-4d6c-890b-19b54f80c025" />
+
