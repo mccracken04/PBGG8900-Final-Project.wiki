@@ -749,3 +749,456 @@ bcftools index "$FINALDIR/All_Sample_50_MAF_filtered.vcf.gz"
 
 echo "===== PIPELINE FINISHED SUCCESSFULLY: $(date) ====="
 ```
+## Updated version of master pipeline!
+
+```
+#!/bin/bash
+#SBATCH --job-name=sweetgum_variant
+#SBATCH --partition=batch
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=96G
+#SBATCH --time=72:00:00
+#SBATCH --output=sweetgum_variant.%j.out
+#SBATCH --error=sweetgum_variant.%j.err
+#SBATCH --mail-type=END,FAIL
+#SBATCH --mail-user=tm31024@uga.edu
+
+set -euo pipefail
+shopt -s nullglob
+
+echo "===== SWEETGUM VARIANT CALLING PIPELINE STARTED: $(date) ====="
+
+module purge
+ml BWA/0.7.18-GCCcore-13.3.0
+ml SAMtools/1.21-GCC-13.3.0
+ml picard/3.3.0-Java-17
+ml GATK/4.6.0.0-GCCcore-13.2.0-Java-17
+
+PROJECT=/scratch/tm31024/FINAL_EXAM
+REF=${PROJECT}/LSTgenome/Lst.genome.fasta
+FASTQDIR=${PROJECT}/fastq_trimmed
+
+MAPDIR=${PROJECT}/6_Mapping
+GATKDIR=${PROJECT}/7_GATK
+GVCFDIR=${PROJECT}/8_GVCF
+GVCF_UNZIPPED_DIR=${PROJECT}/8_GVCF_unzipped
+JOINTDIR=${PROJECT}/9_Joint_Genotyping
+FINALDIR=${PROJECT}/10_Final_Filtered
+INTERVALS=${PROJECT}/LSTgenome/intervals.list
+
+mkdir -p "$MAPDIR" "$GATKDIR" "$GVCFDIR" "$GVCF_UNZIPPED_DIR" "$JOINTDIR" "$FINALDIR"
+
+echo "Checking required inputs..."
+
+if [ ! -f "$REF" ]; then
+    echo "ERROR: Reference genome not found: $REF"
+    exit 1
+fi
+
+if [ ! -d "$FASTQDIR" ]; then
+    echo "ERROR: FASTQ directory not found: $FASTQDIR"
+    exit 1
+fi
+
+FASTQ_FILES=("$FASTQDIR"/*_trimmed.fastq)
+
+if [ ${#FASTQ_FILES[@]} -eq 0 ]; then
+    echo "ERROR: No *_trimmed.fastq files found in $FASTQDIR"
+    exit 1
+fi
+
+echo "Found ${#FASTQ_FILES[@]} trimmed FASTQ files."
+
+cat > "$INTERVALS" <<EOF
+Chr01
+Chr02
+Chr03
+Chr04
+Chr05
+Chr06
+Chr07
+Chr08
+Chr09
+Chr10
+Chr11
+Chr12
+Chr13
+Chr14
+Chr15
+Chr16
+EOF
+
+echo "Using intervals:"
+cat "$INTERVALS"
+
+echo "===== STEP 1: Prepare reference ====="
+
+if [ ! -f "${REF}.bwt" ]; then
+    bwa index "$REF"
+fi
+
+if [ ! -f "${REF}.fai" ]; then
+    samtools faidx "$REF"
+fi
+
+DICT=${REF%.fasta}.dict
+
+if [ ! -f "$DICT" ]; then
+    gatk CreateSequenceDictionary -R "$REF"
+fi
+
+echo "===== STEP 2: BWA alignment and BAM sorting ====="
+
+for READ in "${FASTQ_FILES[@]}"; do
+    SAMPLE=$(basename "$READ" _trimmed.fastq)
+    SORTED_BAM="$MAPDIR/${SAMPLE}_sorted.bam"
+
+    echo "Processing sample: $SAMPLE"
+
+    if [ ! -f "$SORTED_BAM" ]; then
+        bwa mem -t 8 "$REF" "$READ" | \
+            samtools sort -@ 8 -o "$SORTED_BAM"
+    else
+        echo "Skipping alignment; exists: $SORTED_BAM"
+    fi
+
+    if [ ! -f "${SORTED_BAM}.bai" ]; then
+        samtools index "$SORTED_BAM"
+    fi
+
+    samtools flagstat "$SORTED_BAM" > "$MAPDIR/${SAMPLE}_sorted.stats"
+done
+
+echo "===== STEP 3: Add read groups and mark duplicates ====="
+
+BAM_FILES=("$MAPDIR"/*_sorted.bam)
+
+for BAM in "${BAM_FILES[@]}"; do
+    SAMPLE=$(basename "$BAM" _sorted.bam)
+
+    RG_BAM="$GATKDIR/${SAMPLE}_readgroups.bam"
+    DEDUP_BAM="$GATKDIR/${SAMPLE}_dedup.bam"
+
+    echo "Processing sample: $SAMPLE"
+
+    if [ ! -f "$RG_BAM" ]; then
+        java -jar $EBROOTPICARD/picard.jar AddOrReplaceReadGroups \
+            I="$BAM" \
+            O="$RG_BAM" \
+            RGID="$SAMPLE" \
+            RGLB="$SAMPLE" \
+            RGPL=ILLUMINA \
+            RGPU="$SAMPLE" \
+            RGSM="$SAMPLE"
+    fi
+
+    if [ ! -f "${RG_BAM}.bai" ]; then
+        samtools index "$RG_BAM"
+    fi
+
+    if [ ! -f "$DEDUP_BAM" ]; then
+        gatk MarkDuplicatesSpark \
+            -I "$RG_BAM" \
+            -O "$DEDUP_BAM" \
+            -M "$GATKDIR/${SAMPLE}_dup_metrics.txt"
+    fi
+
+    if [ ! -f "${DEDUP_BAM}.bai" ]; then
+        samtools index "$DEDUP_BAM"
+    fi
+
+    if [ ! -f "$GATKDIR/${SAMPLE}_alignment_metrics.txt" ]; then
+        java -jar $EBROOTPICARD/picard.jar CollectAlignmentSummaryMetrics \
+            R="$REF" \
+            INPUT="$DEDUP_BAM" \
+            OUTPUT="$GATKDIR/${SAMPLE}_alignment_metrics.txt"
+    fi
+done
+
+echo "===== STEP 4: First-pass variant calling for BQSR ====="
+
+DEDUP_BAMS=("$GATKDIR"/*_dedup.bam)
+
+for BAM in "${DEDUP_BAMS[@]}"; do
+    SAMPLE=$(basename "$BAM" _dedup.bam)
+
+    RAW_VCF="$GATKDIR/${SAMPLE}_raw.vcf"
+    RAW_SNP="$GATKDIR/${SAMPLE}_raw_SNP.vcf"
+    RAW_INDEL="$GATKDIR/${SAMPLE}_raw_INDEL.vcf"
+    FILT_SNP="$GATKDIR/${SAMPLE}_filtered_SNP.vcf"
+    FILT_INDEL="$GATKDIR/${SAMPLE}_filtered_INDEL.vcf"
+    BR_SNP="$GATKDIR/${SAMPLE}_BR_SNP.vcf"
+    BR_INDEL="$GATKDIR/${SAMPLE}_BR_INDEL.vcf"
+
+    echo "First-pass variant calling: $SAMPLE"
+
+    if [ ! -f "$RAW_VCF" ]; then
+        gatk HaplotypeCaller \
+            -R "$REF" \
+            -I "$BAM" \
+            -O "$RAW_VCF"
+    fi
+
+    if [ ! -f "$RAW_SNP" ]; then
+        gatk SelectVariants \
+            -R "$REF" \
+            -V "$RAW_VCF" \
+            -select-type SNP \
+            -O "$RAW_SNP"
+    fi
+
+    if [ ! -f "$RAW_INDEL" ]; then
+        gatk SelectVariants \
+            -R "$REF" \
+            -V "$RAW_VCF" \
+            -select-type INDEL \
+            -O "$RAW_INDEL"
+    fi
+
+    if [ ! -f "$FILT_SNP" ]; then
+        gatk VariantFiltration \
+            -R "$REF" \
+            -V "$RAW_SNP" \
+            -O "$FILT_SNP" \
+            -filter-name "QD_filter" -filter "QD < 2.0" \
+            -filter-name "FS_filter" -filter "FS > 60.0" \
+            -filter-name "MQ_filter" -filter "MQ < 40.0" \
+            -filter-name "SOR_filter" -filter "SOR > 4.0"
+    fi
+
+    if [ ! -f "$FILT_INDEL" ]; then
+        gatk VariantFiltration \
+            -R "$REF" \
+            -V "$RAW_INDEL" \
+            -O "$FILT_INDEL" \
+            -filter-name "QD_filter" -filter "QD < 2.0" \
+            -filter-name "FS_filter" -filter "FS > 200.0" \
+            -filter-name "SOR_filter" -filter "SOR > 10.0"
+    fi
+
+    if [ ! -f "$BR_SNP" ]; then
+        gatk SelectVariants \
+            --exclude-filtered \
+            -V "$FILT_SNP" \
+            -O "$BR_SNP"
+    fi
+
+    if [ ! -f "$BR_INDEL" ]; then
+        gatk SelectVariants \
+            --exclude-filtered \
+            -V "$FILT_INDEL" \
+            -O "$BR_INDEL"
+    fi
+done
+
+echo "===== STEP 5: BQSR and per-sample GVCF calling ====="
+
+for BAM in "${DEDUP_BAMS[@]}"; do
+    SAMPLE=$(basename "$BAM" _dedup.bam)
+
+    RECAL_TABLE="$GATKDIR/${SAMPLE}_recal.table"
+    BR_BAM="$GATKDIR/${SAMPLE}_BR_reads.bam"
+    GVCF="$GVCFDIR/${SAMPLE}.g.vcf.gz"
+
+    echo "BQSR and GVCF calling: $SAMPLE"
+
+    if [ ! -f "$RECAL_TABLE" ]; then
+        gatk BaseRecalibrator \
+            -R "$REF" \
+            -I "$BAM" \
+            --known-sites "$GATKDIR/${SAMPLE}_BR_SNP.vcf" \
+            --known-sites "$GATKDIR/${SAMPLE}_BR_INDEL.vcf" \
+            -O "$RECAL_TABLE"
+    fi
+
+    if [ ! -f "$BR_BAM" ]; then
+        gatk ApplyBQSR \
+            -R "$REF" \
+            -I "$BAM" \
+            -bqsr "$RECAL_TABLE" \
+            -O "$BR_BAM"
+    fi
+
+    if [ ! -f "${BR_BAM}.bai" ]; then
+        samtools index "$BR_BAM"
+    fi
+
+    if [ ! -f "$GVCF" ]; then
+        gatk HaplotypeCaller \
+            -R "$REF" \
+            -I "$BR_BAM" \
+            -O "$GVCF" \
+            -ERC GVCF
+    fi
+done
+
+echo "===== STEP 6: Uncompress GVCFs and create .idx files ====="
+
+GVCF_GZ_FILES=("$GVCFDIR"/*.g.vcf.gz)
+
+if [ ${#GVCF_GZ_FILES[@]} -eq 0 ]; then
+    echo "ERROR: No compressed GVCFs found in $GVCFDIR"
+    exit 1
+fi
+
+for GZ in "${GVCF_GZ_FILES[@]}"; do
+    SAMPLE=$(basename "$GZ" .g.vcf.gz)
+    OUT_GVCF="$GVCF_UNZIPPED_DIR/${SAMPLE}.g.vcf"
+
+    if [ ! -f "$OUT_GVCF" ]; then
+        gunzip -c "$GZ" > "$OUT_GVCF"
+    fi
+
+    if [ ! -f "${OUT_GVCF}.idx" ]; then
+        gatk IndexFeatureFile -I "$OUT_GVCF"
+    fi
+done
+
+echo "===== STEP 7: Joint genotyping ====="
+
+UNZIPPED_GVCFS=("$GVCF_UNZIPPED_DIR"/*.g.vcf)
+
+if [ ${#UNZIPPED_GVCFS[@]} -eq 0 ]; then
+    echo "ERROR: No uncompressed GVCFs found in $GVCF_UNZIPPED_DIR"
+    exit 1
+fi
+
+SAMPLEMAP="$JOINTDIR/sample_map.txt"
+rm -f "$SAMPLEMAP"
+
+for GVCF in "${UNZIPPED_GVCFS[@]}"; do
+    SAMPLE=$(basename "$GVCF" .g.vcf)
+    echo -e "${SAMPLE}\t${GVCF}" >> "$SAMPLEMAP"
+done
+
+echo "Sample map contains:"
+wc -l "$SAMPLEMAP"
+
+DB="$JOINTDIR/my_database"
+
+rm -rf "$DB"
+rm -f "$JOINTDIR"/Final_All_sample.vcf.gz*
+
+gatk GenomicsDBImport \
+    --genomicsdb-workspace-path "$DB" \
+    --sample-name-map "$SAMPLEMAP" \
+    --reader-threads 4 \
+    -L "$INTERVALS"
+
+gatk GenotypeGVCFs \
+    -R "$REF" \
+    -V gendb://"$DB" \
+    -O "$JOINTDIR/Final_All_sample.vcf.gz"
+
+echo "===== STEP 8: Extract SNPs and INDELs ====="
+
+gatk SelectVariants \
+    -R "$REF" \
+    -V "$JOINTDIR/Final_All_sample.vcf.gz" \
+    -select-type SNP \
+    -O "$FINALDIR/All_sample_final_SNP.vcf.gz"
+
+gatk SelectVariants \
+    -R "$REF" \
+    -V "$JOINTDIR/Final_All_sample.vcf.gz" \
+    -select-type INDEL \
+    -O "$FINALDIR/All_sample_final_INDEL.vcf.gz"
+
+echo "===== STEP 9: GATK SNP filtering ====="
+
+gatk VariantFiltration \
+    -R "$REF" \
+    -V "$FINALDIR/All_sample_final_SNP.vcf.gz" \
+    -O "$FINALDIR/All_sample_final_SNP_filtered.vcf.gz" \
+    -filter-name "QD_filter" -filter "QD < 2.0" \
+    -filter-name "FS_filter" -filter "FS > 60.0" \
+    -filter-name "MQ_filter" -filter "MQ < 40.0" \
+    -filter-name "SOR_filter" -filter "SOR > 4.0"
+
+gatk SelectVariants \
+    --exclude-filtered \
+    -V "$FINALDIR/All_sample_final_SNP_filtered.vcf.gz" \
+    -O "$FINALDIR/All_sample_final_SNP_PASS.vcf.gz"
+
+echo "===== VARIANT CALLING PIPELINE FINISHED SUCCESSFULLY: $(date) ====="
+echo "PASS SNP file ready for separate MAF/missingness filtering:"
+echo "$FINALDIR/All_sample_final_SNP_PASS.vcf.gz"
+```
+
+**With the F_MISSING and MAF values used in class (0.5 and 0.05), we only recovered 35 SNPs. This felt unrealistic for an entire genome, so adjustments were made to the values. F_MISSING was filtered at 0.8, and MAF was filtered at 0.01; this yielded 3647 SNPs, which makes more biological sense, while still removing highly incomplete sites and extremely rare variants. Script below.**
+
+```
+#!/bin/bash
+#SBATCH --job-name=filter_maf_missing
+#SBATCH --partition=batch
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=2
+#SBATCH --mem=16G
+#SBATCH --time=02:00:00
+#SBATCH --output=filter_maf_missing.%j.out
+#SBATCH --error=filter_maf_missing.%j.err
+#SBATCH --mail-type=END,FAIL
+#SBATCH --mail-user=tm31024@uga.edu
+
+set -euo pipefail
+
+echo "===== FINAL SNP FILTERING STARTED: $(date) ====="
+
+module purge
+ml BCFtools/1.21-GCC-13.3.0
+
+PROJECT=/scratch/tm31024/FINAL_EXAM
+FINALDIR=${PROJECT}/10_Final_Filtered
+
+INPUT=${FINALDIR}/All_sample_final_SNP_PASS.vcf.gz
+
+STRICT_OUT=${FINALDIR}/All_Sample_strict_MAF05_missing50.vcf.gz
+RELAXED_OUT=${FINALDIR}/All_Sample_MAF01_missing80.vcf.gz
+
+if [ ! -f "$INPUT" ]; then
+    echo "ERROR: Input PASS SNP file not found: $INPUT"
+    exit 1
+fi
+
+echo "Input file:"
+echo "$INPUT"
+
+echo "===== Strict filter: F_MISSING <= 0.5 and MAF >= 0.05 ====="
+
+bcftools view \
+    -i 'F_MISSING<=0.5 && MAF>=0.05' \
+    "$INPUT" \
+    -Oz \
+    -o "$STRICT_OUT"
+
+bcftools index "$STRICT_OUT"
+
+STRICT_COUNT=$(bcftools view -H "$STRICT_OUT" | wc -l)
+
+echo "Strict filtered SNP count:"
+echo "$STRICT_COUNT"
+
+echo "===== Relaxed filter: F_MISSING <= 0.8 and MAF >= 0.01 ====="
+
+bcftools view \
+    -i 'F_MISSING<=0.8 && MAF>=0.01' \
+    "$INPUT" \
+    -Oz \
+    -o "$RELAXED_OUT"
+
+bcftools index "$RELAXED_OUT"
+
+RELAXED_COUNT=$(bcftools view -H "$RELAXED_OUT" | wc -l)
+
+echo "Relaxed filtered SNP count:"
+echo "$RELAXED_COUNT"
+
+echo "===== SNPs per chromosome for relaxed dataset ====="
+
+bcftools query -f '%CHROM\n' "$RELAXED_OUT" | sort | uniq -c
+
+echo "===== FINAL SNP FILTERING FINISHED: $(date) ====="
+echo "Strict output: $STRICT_OUT"
+echo "Relaxed output: $RELAXED_OUT"
+```
