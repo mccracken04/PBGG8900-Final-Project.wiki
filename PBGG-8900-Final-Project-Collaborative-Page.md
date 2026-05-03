@@ -1209,8 +1209,11 @@ echo "Relaxed output: $RELAXED_OUT"
 
 ## Sarita: I also ran the PCA codes. I could not get a better picture. Whatever output I received, I posted here. I will email that to the group if it looks good. I did not know too much about PCA. 
 I used PLINK to perform PCA on the filter file All_sample_MAF01_Missing80_Filtered.vcf.gz (with MAF 0.01 and Missing Values 0.8) and generated two files: Sweetgum_PCA.eigenval and Sweetgum_PCA.eigenvec. Using this, run the code in RStudio to generate PCA plots of P1 vs. P2.
-The first principal component (PC1) explains 19.65% of the total genetic variation, while the second principal component (PC2) explains 11.27%, together accounting for approximately 31% of the observed variation. Overall, the PCA indicates substantial genetic diversity and population structure within the sweetgum panel, with evidence of both closely related groups and distinct divergent accessions.
 
 <img width="1078" height="867" alt="Screenshot 2026-05-03 at 9 22 57 AM" src="https://github.com/user-attachments/assets/8f876b86-483a-499c-afe6-fb129d6f3455" />
 
+Explanation: Principal component analysis (PCA) revealed a clear genetic structure among the sweetgum accessions. Samples that cluster closely together on the plot are genetically more similar, whereas those positioned farther apart are more genetically distinct. A tight cluster of samples is visible on the right side of the plot, suggesting that these individuals are highly related and may represent a genetically homogeneous group or shared lineage.
 
+A broader cluster is observed in the central-to-left portion of the plot, indicating a more genetically diverse set of accessions. In addition, several samples appear as distinct outliers, separated from the main clusters, which suggests that these genotypes are genetically differentiated from the majority of the panel. Such outliers may represent unique germplasm, accessions from different origins, or potentially mislabeled or highly divergent individuals.
+
+The first principal component (PC1) explains 19.65% of the total genetic variation, while the second principal component (PC2) explains 11.27%, together accounting for approximately 31% of the observed variation. Overall, the PCA indicates substantial genetic diversity and population structure within the sweetgum panel, with evidence of both closely related groups and distinct divergent accessions.
